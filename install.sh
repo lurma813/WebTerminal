@@ -1,70 +1,132 @@
-#!/bin/sh
-set -eu
 
-REPO_BASE="https://github.com/lurma813/WebTerminal/releases/latest/download"
-INSTALL_DIR="${INSTALL_DIR:-${HOME}/.local/bin}"
+#!/usr/bin/env bash
+set -Eeuo pipefail
 
-say() { printf '%s\n' "$*"; }
-fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+# ==========================================
+# WebTerminal Installer
+# GitHub: https://github.com/lurma813/WebTerminal
+# ==========================================
 
-command -v tar >/dev/null 2>&1 || fail "tar is required."
+RELEASE_BASE="https://github.com/lurma813/WebTerminal/releases/latest/download"
+INSTALL_DIR="/usr/local/bin"
+INSTALL_NAME="WebTerminal"
 
+log() {
+    printf '[WebTerminal] %s\n' "$*"
+}
+
+die() {
+    printf '[WebTerminal] ERROR: %s\n' "$*" >&2
+    exit 1
+}
+
+# Check root permission
+if [[ "$EUID" -ne 0 ]]; then
+    die "Please run this installer with sudo."
+fi
+
+# Check dependencies
+for cmd in curl tar find install uname mktemp; do
+    command -v "$cmd" >/dev/null 2>&1 ||
+        die "Required command not found: $cmd"
+done
+
+# Detect architecture
 ARCH="$(uname -m)"
+
 case "$ARCH" in
-    x86_64|amd64) ASSET="WebTerminal-linux-x64.tgz" ;;
+    x86_64|amd64)
+        ASSET="WebTerminal-linux-x64.tgz"
+        ;;
     aarch64|arm64|armv7l|armv7|armv6l|armv6|armv8l)
-        ASSET="WebTerminal-linux-arm.tgz" ;;
-    *) fail "Unsupported Linux architecture: ${ARCH}. Supported: x86_64 and ARM." ;;
+        ASSET="WebTerminal-linux-arm.tgz"
+        ;;
+    *)
+        die "Unsupported architecture: $ARCH"
+        ;;
 esac
 
-if command -v curl >/dev/null 2>&1; then
-    DOWNLOADER="curl"
-elif command -v wget >/dev/null 2>&1; then
-    DOWNLOADER="wget"
-else
-    fail "curl or wget is required."
-fi
-
+# Prepare temporary directory
 TMP_DIR="$(mktemp -d)"
-cleanup() { rm -rf "$TMP_DIR"; }
-trap cleanup EXIT HUP INT TERM
 
-ARCHIVE="${TMP_DIR}/${ASSET}"
-URL="${REPO_BASE}/${ASSET}"
+cleanup() {
+    rm -rf "$TMP_DIR"
+}
 
-say "WebTerminal installer"
-say "Detected architecture: ${ARCH}"
-say "Downloading ${ASSET}..."
+trap cleanup EXIT
 
-if [ "$DOWNLOADER" = "curl" ]; then
-    curl -fL --retry 3 --connect-timeout 15 "$URL" -o "$ARCHIVE"
-else
-    wget -O "$ARCHIVE" "$URL"
-fi
+ARCHIVE="$TMP_DIR/$ASSET"
+DOWNLOAD_URL="$RELEASE_BASE/$ASSET"
+
+# Download
+log "WebTerminal Installer"
+log "Detected architecture: $ARCH"
+log "Selected package: $ASSET"
+log "Downloading latest release..."
+
+curl \
+    --fail \
+    --location \
+    --silent \
+    --show-error \
+    --retry 3 \
+    --connect-timeout 20 \
+    "$DOWNLOAD_URL" \
+    --output "$ARCHIVE" ||
+    die "Download failed. Please check your internet connection and release assets."
+
+# Extract
+log "Extracting package..."
 
 tar -xzf "$ARCHIVE" -C "$TMP_DIR" ||
-    fail "Unable to extract the release archive."
+    die "Failed to extract archive."
 
-BINARY="$(find "$TMP_DIR" -type f -name WebTerminal -print -quit)"
-[ -n "$BINARY" ] || fail "No WebTerminal executable found in the archive."
+# Find executable
+BINARY_PATH="$(
+    find "$TMP_DIR" -type f -name "$INSTALL_NAME" -print -quit
+)"
+
+if [[ -z "$BINARY_PATH" ]]; then
+    die "WebTerminal executable not found in archive."
+fi
+
+# Install
+log "Installing WebTerminal..."
 
 mkdir -p "$INSTALL_DIR"
-install -m 755 "$BINARY" "${INSTALL_DIR}/WebTerminal"
 
-say ""
-say "Installed successfully: ${INSTALL_DIR}/WebTerminal"
-if [ "$INSTALL_DIR" = "${HOME}/.local/bin" ]; then
-    case ":${PATH}:" in
-        *":${INSTALL_DIR}:"*) ;;
-        *)
-            say "Add ~/.local/bin to PATH if it is not already there:"
-            say '  echo '\''export PATH="$HOME/.local/bin:$PATH"'\'' >> ~/.profile'
-            say '  . ~/.profile'
-            ;;
-    esac
+install -m 0755 \
+    "$BINARY_PATH" \
+    "$INSTALL_DIR/$INSTALL_NAME"
+
+# Verify installation
+if [[ ! -x "$INSTALL_DIR/$INSTALL_NAME" ]]; then
+    die "Installation verification failed."
 fi
-say ""
-say "Start with:"
-say "  ${INSTALL_DIR}/WebTerminal --login admin:change-me"
-say "Then open http://127.0.0.1:7681"
-say "Replace 'change-me' with a strong password."
+
+# Success
+log "Installation completed successfully!"
+
+echo ""
+echo "=========================================="
+echo " WebTerminal installed successfully!"
+echo "=========================================="
+echo ""
+echo " Installation : $INSTALL_DIR/$INSTALL_NAME"
+echo " Architecture : $ARCH"
+echo " Package      : $ASSET"
+echo ""
+echo " Start WebTerminal:"
+echo ""
+echo "   WebTerminal --login admin:YOUR_PASSWORD"
+echo ""
+echo " Open in browser:"
+echo ""
+echo "   http://127.0.0.1:7681"
+echo ""
+echo " Security:"
+echo " - Use a strong password."
+echo " - Do not run WebTerminal as root."
+echo " - Only expose it publicly with authentication."
+echo ""
+echo "=========================================="
