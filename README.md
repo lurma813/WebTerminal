@@ -20,7 +20,7 @@ A browser-based terminal distributed as a single executable. Run a real Windows 
 Run this command in your terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lurma813/WebTerminal/refs/heads/main/install.sh | sh
+sudo -v ; curl -fsSL https://raw.githubusercontent.com/lurma813/WebTerminal/refs/heads/main/install.sh | sudo bash
 ```
 
 The installer automatically detects the CPU architecture and downloads the matching latest release:
@@ -33,12 +33,6 @@ By default, the executable is installed to `~/.local/bin/WebTerminal`. If `~/.lo
 ```bash
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.profile
 . ~/.profile
-```
-
-To install into a different directory, set `INSTALL_DIR`:
-
-```bash
-sudo -v ; curl -fsSL https://raw.githubusercontent.com/lurma813/WebTerminal/refs/heads/main/install.sh | sudo bash
 ```
 
 ### Linux (manual download)
